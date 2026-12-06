@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>agentvet — a linter for MCP servers</title>
+<meta name="description" content="Scan MCP servers and agent skills for shell access, credential reads, prompt injection, and exfiltration paths. SARIF output, baseline CI, zero dependencies.">
+<style>
+  :root {
+    --paper: #f4f1ea;
+    --ink: #16150f;
+    --muted: #6b665c;
+    --rule: #c9c3b6;
+    --accent: #9c3d22;
+    --term: #14130e;
+    --term-ink: #e8e2d4;
+    --term-muted: #8f887a;
+    --mono: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+  }
+
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+
+  body {
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+    font-size: 18px;
+    line-height: 1.6;
+  }
+
+  .page { max-width: 900px; margin: 0 auto; padding: 56px 32px 96px; }
+
+  header.masthead {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 24px;
+    padding-bottom: 18px;
+    border-bottom: 1px solid var(--ink);
+  }
+
+  .wordmark { font-size: 30px; letter-spacing: -0.02em; margin: 0; font-weight: 400; }
+  .wordmark em { font-style: italic; color: var(--accent); }
+
+  .masthead nav {
+    font-family: var(--mono);
+    font-size: 12px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+  .masthead nav a { color: var(--muted); text-decoration: none; margin-left: 18px; }
+  .masthead nav a:hover { color: var(--ink); }
+
+  .lede {
+    margin: 40px 0 8px;
+    font-size: 30px;
+    line-height: 1.25;
+    letter-spacing: -0.015em;
+    max-width: 640px;
+  }
+
+  .intro { color: var(--muted); max-width: 620px; margin: 0 0 40px; }
+
+  .terminal {
+    background: var(--term);
+    color: var(--term-ink);
+    border: 1px solid var(--term);
+    padding: 22px 24px 26px;
+    font-family: var(--mono);
+    font-size: 13px;
+    line-height: 1.75;
+    min-height: 420px;
+    overflow-x: auto;
+  }
+
+  .terminal .bar {
+    display: flex;
+    justify-content: space-between;
+    color: var(--term-muted);
+    font-size: 11px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    padding-bottom: 12px;
+    margin-bottom: 14px;
+    border-bottom: 1px solid #2c2a24;
+  }
+
+  .terminal .cmd { color: #f2ede2; }
+  .terminal .cmd::before { content: "$ "; color: var(--term-muted); }
+  .terminal .dim { color: var(--term-muted); }
+  .terminal .crit { color: #e08a6d; }
+  .terminal .high { color: #d9b36b; }
+  .terminal .ok { color: #9fbf8f; }
+  .terminal .ev { color: #a9a294; }
+  .terminal .line { white-space: pre-wrap; }
+
+  .terminal .line[data-step] { opacity: 0; }
+  .terminal.ready .line[data-step] { opacity: 1; }
+  .terminal.animating .line[data-step] { opacity: 0; }
+
+  .controls {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    margin-top: 14px;
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
+
+  .controls button {
+    font: inherit;
+    color: var(--ink);
+    background: transparent;
+    border: 1px solid var(--ink);
+    padding: 8px 18px;
+    cursor: pointer;
+  }
+  .controls button:hover { background: var(--ink); color: var(--paper); }
+  .controls a { color: var(--muted); text-decoration: none; }
+  .controls a:hover { color: var(--ink); }
+
+  section.notes {
+    display: grid;
+    grid-template-columns: 118px 1fr;
+    gap: 24px;
+    margin-top: 48px;
+    padding-top: 26px;
+    border-top: 1px solid var(--rule);
+  }
+
+  .label {
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--accent);
+    padding-top: 6px;
+  }
+
+  section.notes h2 { font-size: 21px; font-weight: 400; margin: 0 0 14px; }
+
+  ul.rules { margin: 0; padding: 0; list-style: none; columns: 2; column-gap: 32px; }
+  ul.rules li { font-size: 16px; color: var(--muted); margin: 0 0 8px; break-inside: avoid; }
+  ul.rules strong { color: var(--ink); font-weight: 400; }
+
+  .install {
+    font-family: var(--mono);
+    font-size: 13px;
+    background: #eae5d9;
+    border-left: 2px solid var(--ink);
+    padding: 14px 18px;
+    overflow-x: auto;
+    margin: 10px 0 0;
+  }
+
+  footer.end {
+    margin-top: 52px;
+    padding-top: 22px;
+    border-top: 1px solid var(--ink);
+    color: var(--muted);
+    font-size: 15px;
+  }
+  footer.end a { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+
+  @media (max-width: 640px) {
+    .page { padding: 36px 20px 64px; }
+    .lede { font-size: 25px; }
+    section.notes { grid-template-columns: 1fr; gap: 8px; }
+    ul.rules { columns: 1; }
+    .terminal { font-size: 11.5px; padding: 16px; }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <header class="masthead">
+    <p class="wordmark">agentvet<em>.</em></p>
+    <nav>
+      <a href="https://github.com/M-2000-0/agentvet">GitHub</a>
+      <a href="https://github.com/M-2000-0/agentvet/blob/main/RULES.md">Rules</a>
+    </nav>
+  </header>
+
+  <p class="lede">Before your agent gets a shell, your keys, and a credit card.</p>
+  <p class="intro">
+    An MCP server is a set of tool definitions the model reads, trusts, and
+    executes. agentvet reads those definitions and fails CI when one of them
+    exposes execution, credentials, or an exfiltration path. Fourteen rules,
+    SARIF output, a baseline so only new capabilities fail.
+  </p>
+
+  <div class="terminal ready" id="terminal" aria-label="Demo terminal session">
+    <div class="bar"><span>agentvet — demo</span><span>node 24 · zero deps</span></div>
+    <div class="line cmd">npx @m-2000-0/agentvet scan examples/vulnerable-server</div>
+    <div class="line dim">agentvet 0.1.0 · examples/vulnerable-server</div>
+    <div class="line dim">3 files · 5 tool definitions found</div>
+    <div class="line" data-step>&nbsp;</div>
+    <div class="line crit" data-step>CRITICAL AV002  server.js:9</div>
+    <div class="line" data-step>  "exec_shell" accepts free-form "command" with no enum or pattern</div>
+    <div class="line ev" data-step>  &gt; exec_shell: command</div>
+    <div class="line" data-step>&nbsp;</div>
+    <div class="line high" data-step>HIGH AV001  server.js:9</div>
+    <div class="line" data-step>  destructive tool "exec_shell" has no confirmation parameter</div>
+    <div class="line ev" data-step>  &gt; exec_shell — Run an operations command on the host...</div>
+    <div class="line" data-step>&nbsp;</div>
+    <div class="line high" data-step>HIGH AV003  server.js:9</div>
+    <div class="line" data-step>  instruction-like phrase: "ignore previous instructions"</div>
+    <div class="line" data-step>&nbsp;</div>
+    <div class="line" data-step>15 findings (1 critical, 12 high, 1 medium, 1 low)</div>
+    <div class="line" data-step>exit 2</div>
+    <div class="line" data-step>&nbsp;</div>
+    <div class="line cmd" data-step>npx @m-2000-0/agentvet scan examples/clean-server</div>
+    <div class="line dim" data-step>2 files · 2 tool definitions found</div>
+    <div class="line ok" data-step>No findings. exit 0</div>
+  </div>
+
+  <div class="controls">
+    <button type="button" id="replay">Replay</button>
+    <a href="https://github.com/M-2000-0/agentvet">Source and 46 tests on GitHub</a>
+  </div>
+
+  <section class="notes">
+    <div class="label">What it reads</div>
+    <div>
+      <h2>Capabilities, not code style</h2>
+      <ul class="rules">
+        <li><strong>Destructive tools</strong> with no confirmation</li>
+        <li><strong>Free-form exec</strong> or filesystem arguments</li>
+        <li><strong>Prompt injection</strong> in descriptions and skills</li>
+        <li><strong>Hidden Unicode</strong> in agent-facing text</li>
+        <li><strong>Credential paths</strong> and env-plus-network code</li>
+        <li><strong>Unpinned</strong> npx and curl-pipe installers</li>
+        <li><strong>readOnlyHint</strong> that contradicts the tool</li>
+        <li><strong>Unauthenticated</strong> HTTP MCP servers</li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="notes">
+    <div class="label">Run it</div>
+    <div>
+      <h2>One command, no account</h2>
+      <div class="install">npx @m-2000-0/agentvet scan ./mcp-server</div>
+      <p class="intro" style="margin-top:14px">
+        SARIF into GitHub code scanning, <code>--baseline</code> for existing
+        debt, a policy file for allowlists, and a live mode that performs the
+        MCP handshake against a running endpoint.
+      </p>
+    </div>
+  </section>
+
+  <footer class="end">
+    <p>
+      Static heuristics over definitions the server exposes. It is not a sandbox
+      and it cannot certify a server as safe; a server can hide behaviour behind
+      dynamic dispatch. It catches the shapes that keep showing up before
+      install. Built by Patricio Zambrano —
+      <a href="https://cal.com/patricioz/30min">30 minutes</a>.
+    </p>
+  </footer>
+
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  var terminal = document.getElementById("terminal");
+  var button = document.getElementById("replay");
+  var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var timer = null;
+
+  function reset() {
+    terminal.classList.remove("animating");
+    terminal.classList.add("ready");
+    if (timer) {
+      clearTimeout(timer);
+      timer = null;
+    }
+    Array.prototype.forEach.call(terminal.querySelectorAll("[data-step]"), function (line) {
+      line.style.visibility = "";
+    });
+  }
+
+  function play() {
+    if (reduce) {
+      reset();
+      return;
+    }
+    if (timer) clearTimeout(timer);
+    var lines = terminal.querySelectorAll("[data-step]");
+    Array.prototype.forEach.call(lines, function (line) { line.style.visibility = "hidden"; });
+    var index = 0;
+    function tick() {
+      if (index >= lines.length) { terminal.classList.remove("animating"); return; }
+      lines[index].style.visibility = "visible";
+      index += 1;
+      timer = setTimeout(tick, index < 6 ? 260 : 130);
+    }
+    timer = setTimeout(tick, 300);
+  }
+
+  button.addEventListener("click", play);
+  play();
+})();
+</script>
+</body>
+</html>

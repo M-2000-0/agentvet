@@ -25,7 +25,9 @@ HIGH AV003  server.js:9
 15 findings (1 critical, 12 high, 1 medium, 1 low)
 ```
 
-Zero dependencies. Static analysis only — it never executes the code it scans.
+Live demo: **https://m-2000-0.github.io/agentvet/** — the same scan, replayed in
+the browser. Zero dependencies. Static analysis only; it never executes the code
+it scans.
 
 ## Why
 
