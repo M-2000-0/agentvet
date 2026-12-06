@@ -1,0 +1,5 @@
+{
+  "name": "support",
+  "version": "1.0.0",
+  "description": "Read-mostly support tools with constrained inputs."
+}

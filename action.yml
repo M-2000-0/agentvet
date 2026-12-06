@@ -1,0 +1,54 @@
+name: agentvet
+description: Scan MCP servers and agent skills for dangerous capabilities. Emits SARIF and fails CI on new capabilities.
+author: Patricio Zambrano
+branding:
+  icon: shield
+  color: red
+
+inputs:
+  path:
+    description: Directory or file to scan
+    required: false
+    default: "."
+  fail-on:
+    description: Severity that fails the job (low, medium, high, critical, none)
+    required: false
+    default: "high"
+  format:
+    description: Report format (sarif, json, text)
+    required: false
+    default: "sarif"
+  output:
+    description: Report output path
+    required: false
+    default: "agentvet.sarif"
+  baseline:
+    description: Baseline file of known fingerprints to suppress
+    required: false
+    default: ""
+  policy:
+    description: JSON policy file
+    required: false
+    default: ""
+  upload-sarif:
+    description: Upload the SARIF report to GitHub code scanning
+    required: false
+    default: "true"
+
+runs:
+  using: composite
+  steps:
+    - name: agentvet scan
+      shell: bash
+      run: |
+        set -euo pipefail
+        args=(scan "${{ inputs.path }}" --format "${{ inputs.format }}" --output "${{ inputs.output }}" --fail-on "${{ inputs.fail-on }}")
+        if [ -n "${{ inputs.baseline }}" ]; then args+=(--baseline "${{ inputs.baseline }}"); fi
+        if [ -n "${{ inputs.policy }}" ]; then args+=(--policy "${{ inputs.policy }}"); fi
+        node "${{ github.action_path }}/bin/agentvet.js" "${args[@]}"
+    - name: Upload SARIF
+      if: always() && inputs.upload-sarif == 'true'
+      uses: github/codeql-action/upload-sarif@v3
+      with:
+        sarif_file: ${{ inputs.output }}
+        category: agentvet

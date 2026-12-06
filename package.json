@@ -1,0 +1,40 @@
+{
+  "name": "@m-2000-0/agentvet",
+  "version": "0.1.0",
+  "description": "Supply-chain firewall for AI agent extensions. Scans MCP servers and agent skills for dangerous capabilities before your agent gets a shell, your keys, and a credit card.",
+  "type": "module",
+  "bin": {
+    "agentvet": "bin/agentvet.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test test/extract.test.js test/rules.test.js test/sarif.test.js test/cli.test.js test/live.test.js",
+    "demo": "node bin/agentvet.js scan examples/vulnerable-server"
+  },
+  "files": [
+    "bin",
+    "src",
+    "action.yml",
+    "RULES.md",
+    "LICENSE",
+    "README.md"
+  ],
+  "keywords": [
+    "mcp",
+    "ai-security",
+    "agent-security",
+    "supply-chain",
+    "sarif",
+    "github-actions",
+    "claude",
+    "cursor"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/M-2000-0/agentvet.git"
+  },
+  "author": "Patricio Zambrano"
+}
