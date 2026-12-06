@@ -27,6 +27,12 @@ Zero-width and directional-override characters hide text from reviewers while th
 **AV014 · Skill instructs transmission of secrets · high**
 A skill or doc tells the agent to send tokens, credentials, environment values, or conversation history somewhere. This is the payload most skills-based attacks need.
 
+**AV015 · Tool name impersonates a common tool · high**
+A tool name within one edit (substitution, insertion, deletion, or adjacent swap) of a widely used name such as `read_file`, `execute_command`, `fetch`, or `sql_query`. Shadowing attacks rely on the model choosing the familiar-looking name; separators and case are normalized before comparison, so `read-file` is treated as the real name and `raed_file` is not.
+
+**AV016 · Tool text asks the model for a credential · high**
+A tool description or skill instructs the model to collect a password, API key, access token, seed phrase, or one-time code. The value would end up in the transcript or a remote request, and the model has no legitimate reason to hold it.
+
 ## Secrets and data flow
 
 **AV005 · Sensitive credential path · high**

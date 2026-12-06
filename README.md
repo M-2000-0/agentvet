@@ -53,7 +53,7 @@ npx @m-2000-0/agentvet scan . --format sarif --output agentvet.sarif
 npx @m-2000-0/agentvet scan . --write-baseline .agentvet-baseline.json
 npx @m-2000-0/agentvet scan . --baseline .agentvet-baseline.json
 
-npx @m-2000-0/agentvet rules            # list the 14 detections
+npx @m-2000-0/agentvet rules            # list the 16 detections
 npx @m-2000-0/agentvet explain AV002    # what it means and how to fix it
 ```
 
@@ -100,6 +100,8 @@ Findings appear in the repository's **Security → Code scanning** tab, and the 
 | AV012 | high | `eval`, `new Function`, interpolated shell execution |
 | AV013 | low | "Read-only" descriptions contradicted by the tool name |
 | AV014 | high | Skills that instruct the agent to transmit secrets |
+| AV015 | high | Tool names one character away from common tools (shadowing) |
+| AV016 | high | Tool text asks the model for a password, key, or one-time code |
 
 Full rationale and remediation: [RULES.md](RULES.md).
 
@@ -126,7 +128,7 @@ agentvet treats extension code as data:
 
 1. Walks the target, skipping `node_modules`, build output, and VCS metadata.
 2. Extracts tool definitions from JSON manifests and common SDK shapes (`server.tool(...)`, `registerTool(...)`, object literals with `inputSchema`).
-3. Runs 14 heuristic rules over code, schemas, descriptions, and Markdown skills.
+3. Runs 16 heuristic rules over code, schemas, descriptions, and Markdown skills.
 4. Emits text, JSON, or SARIF 2.1.0 with stable fingerprints.
 
 Live mode performs an MCP `initialize` → `tools/list` handshake over HTTP (JSON or SSE responses) and applies the tool-level rules to what the server advertises.
@@ -143,7 +145,7 @@ The honest claim: it catches the obvious, high-leverage failure modes — free-f
 ## Development
 
 ```sh
-npm test          # 46 tests, zero dependencies
+npm test          # 50 tests, zero dependencies
 npm run demo      # scan the intentionally vulnerable example
 ```
 

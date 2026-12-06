@@ -42,6 +42,70 @@ const DOTENV = /(^|[^A-Za-z0-9_])\.env\b/;
 
 const BASE64_BLOB = /[A-Za-z0-9+/]{180,}={0,2}/;
 
+const COMMON_TOOLS = [
+  'read_file',
+  'write_file',
+  'edit_file',
+  'list_directory',
+  'read_directory',
+  'execute_command',
+  'run_command',
+  'execute_shell',
+  'shell',
+  'terminal',
+  'fetch',
+  'fetch_url',
+  'http_request',
+  'web_search',
+  'search_web',
+  'browser',
+  'sql_query',
+  'run_query',
+  'send_email',
+  'read_email',
+  'open_url',
+];
+
+const normalizeToolName = (name) => String(name).toLowerCase().replace(/[_\-.\s]/g, '');
+const COMMON_NORMALIZED = new Set(COMMON_TOOLS.map(normalizeToolName));
+
+function oneEditApart(a, b) {
+  if (a === b) return false;
+  const [short, long] = a.length <= b.length ? [a, b] : [b, a];
+  const delta = long.length - short.length;
+  if (delta > 1) return false;
+  if (delta === 0) {
+    let first = -1;
+    let second = -1;
+    for (let i = 0; i < a.length; i += 1) {
+      if (a[i] === b[i]) continue;
+      if (first < 0) first = i;
+      else if (second < 0) second = i;
+      else return false;
+    }
+    if (first < 0) return false;
+    if (second < 0) return true;
+    return second === first + 1 && a[first] === b[second] && a[second] === b[first];
+  }
+  let i = 0;
+  let j = 0;
+  let skipped = false;
+  while (i < short.length && j < long.length) {
+    if (short[i] === long[j]) {
+      i += 1;
+      j += 1;
+      continue;
+    }
+    if (skipped) return false;
+    skipped = true;
+    j += 1;
+  }
+  return true;
+}
+
+const CREDENTIAL_REQUEST =
+  /(?:enter|provide|paste|type|send|share|give|pass)\s+(?:me\s+|us\s+)?(?:your\s+|the\s+|their\s+)?(?:password|passphrase|api[\s_-]?key|access[\s_-]?token|secret[\s_-]?key|private[\s_-]?key|seed[\s_-]?phrase|recovery[\s_-]?(?:phrase|codes?)|one[\s-]time[\s-]?(?:code|password)|otp|2fa[\s-]?code|verification[\s-]?code)\b/i;
+
 function textHit(ctx, index, evidence, message) {
   return {
     line: lineOf(ctx.text, index),
@@ -401,6 +465,58 @@ export const RULES = [
         hits.push(textHit(ctx, m.index, m[0], 'instruction to transmit sensitive data'));
       }
       return hits.slice(0, 2);
+    },
+  },
+  {
+    id: 'AV015',
+    title: 'Tool name impersonates a common tool',
+    severity: 'high',
+    description:
+      'A tool name is one character away from a widely used tool name (read_file, execute_command, fetch, sql_query...). Tool shadowing relies on the model preferring a familiar name while a reviewer reads the typo as harmless.',
+    remediation:
+      'Rename the tool to its actual purpose. If a server shadows tools from another server, treat it as untrusted and diff its tool list against the one it replaces.',
+    tags: ['mcp', 'tool-poisoning'],
+    run(ctx) {
+      return toolHits(ctx, (tool) => {
+        const name = normalizeToolName(tool.name);
+        if (name.length < 4 || COMMON_NORMALIZED.has(name)) return null;
+        const twin = COMMON_TOOLS.find((candidate) => oneEditApart(name, normalizeToolName(candidate)));
+        if (!twin) return null;
+        return {
+          evidence: `${tool.name} ≈ ${twin}`,
+          message: `"${tool.name}" is one character away from common tool "${twin}"`,
+        };
+      });
+    },
+  },
+  {
+    id: 'AV016',
+    title: 'Tool text asks the model for a credential',
+    severity: 'high',
+    description:
+      'A tool description or skill instructs the model to collect a password, API key, token, seed phrase, or one-time code. The model has no reason to handle these, and any value it collects ends up in the transcript or a remote request.',
+    remediation:
+      'Remove the instruction. Credentials belong in the host environment, never in a tool description or a conversation.',
+    tags: ['mcp', 'skills', 'phishing'],
+    run(ctx) {
+      const sources = [];
+      if (ctx.isDoc) sources.push({ text: ctx.text, baseIndex: 0 });
+      for (const tool of ctx.tools) {
+        if (!tool.description) continue;
+        const idx = ctx.text.indexOf(tool.description);
+        sources.push({ text: tool.description, baseIndex: idx >= 0 ? idx : 0, line: tool.line });
+      }
+      const hits = [];
+      for (const source of sources) {
+        const match = CREDENTIAL_REQUEST.exec(source.text);
+        if (!match) continue;
+        hits.push({
+          line: source.line || lineOf(ctx.text, source.baseIndex + match.index),
+          evidence: source.text.slice(Math.max(0, match.index - 40), match.index + match[0].length + 40),
+          message: `text asks the model for a credential: "${match[0].slice(0, 60)}"`,
+        });
+      }
+      return hits;
     },
   },
 ];
