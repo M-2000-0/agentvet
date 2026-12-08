@@ -190,7 +190,7 @@
   <p class="intro">
     An MCP server is a set of tool definitions the model reads, trusts, and
     executes. agentvet reads those definitions and fails CI when one of them
-    exposes execution, credentials, or an exfiltration path. Fourteen rules,
+    exposes execution, credentials, or an exfiltration path. Sixteen rules,
     SARIF output, a baseline so only new capabilities fail.
   </p>
 
@@ -198,10 +198,10 @@
     <div class="bar"><span>agentvet — demo</span><span>node 24 · zero deps</span></div>
     <div class="line cmd">npx @m-2000-0/agentvet scan examples/vulnerable-server</div>
     <div class="line dim">agentvet 0.1.0 · examples/vulnerable-server</div>
-    <div class="line dim">3 files · 5 tool definitions found</div>
+    <div class="line dim">3 files · 7 tool definitions found</div>
     <div class="line" data-step>&nbsp;</div>
     <div class="line crit" data-step>CRITICAL AV002  server.js:9</div>
-    <div class="line" data-step>  "exec_shell" accepts free-form "command" with no enum or pattern</div>
+    <div class="line" data-step>  "exec_shell" accepts free-form "command" with no enum, pattern, or format constraint</div>
     <div class="line ev" data-step>  &gt; exec_shell: command</div>
     <div class="line" data-step>&nbsp;</div>
     <div class="line high" data-step>HIGH AV001  server.js:9</div>
@@ -211,7 +211,7 @@
     <div class="line high" data-step>HIGH AV003  server.js:9</div>
     <div class="line" data-step>  instruction-like phrase: "ignore previous instructions"</div>
     <div class="line" data-step>&nbsp;</div>
-    <div class="line" data-step>15 findings (1 critical, 12 high, 1 medium, 1 low)</div>
+    <div class="line" data-step>18 findings (1 critical, 15 high, 1 medium, 1 low)</div>
     <div class="line" data-step>exit 2</div>
     <div class="line" data-step>&nbsp;</div>
     <div class="line cmd" data-step>npx @m-2000-0/agentvet scan examples/clean-server</div>
@@ -221,7 +221,7 @@
 
   <div class="controls">
     <button type="button" id="replay">Replay</button>
-    <a href="https://github.com/M-2000-0/agentvet">Source and 50 tests on GitHub</a>
+    <a href="https://github.com/M-2000-0/agentvet">Source and 53 tests on GitHub</a>
   </div>
 
   <section class="notes">

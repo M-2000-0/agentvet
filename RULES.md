@@ -1,6 +1,6 @@
 # Detection rules
 
-Fourteen rules, grouped by what they try to prove. Severity is a judgment call; `--fail-on` and policy decide what blocks a merge.
+Sixteen rules, grouped by what they try to prove. Severity is a judgment call; `--fail-on` and policy decide what blocks a merge.
 
 ## Capability
 

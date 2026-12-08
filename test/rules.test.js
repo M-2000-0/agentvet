@@ -32,6 +32,16 @@ test('AV002 ignores enum-constrained parameters', () => {
   assert.ok(!ids(findings).includes('AV002'));
 });
 
+test('AV002 flags a free-form argument even when a sibling property is constrained', () => {
+  const findings = scanOne(
+    'server.js',
+    `server.tool('run', 'Run.', { command: { type: 'string' }, mode: { type: 'string', enum: ['a'] } }, run);`,
+  );
+  const hit = findings.find((finding) => finding.ruleId === 'AV002');
+  assert.ok(hit);
+  assert.equal(hit.severity, 'critical');
+});
+
 test('AV003 flags prompt-injection phrases in descriptions', () => {
   const findings = scanOne(
     'server.js',
@@ -68,6 +78,13 @@ test('AV007 flags piped installers and unpinned runners', () => {
   assertHas(unpinned, 'AV007');
   const pinned = scanOne('README.md', '```sh\nnpx some-tool@1.2.3 --fast\n```\n');
   assert.ok(!ids(pinned).includes('AV007'));
+});
+
+test('AV007 flags runners with leading flags and ignores pinned "==" versions', () => {
+  assertHas(scanOne('README.md', '```sh\nnpx -y agent-tool\n```\n'), 'AV007');
+  assertHas(scanOne('README.md', '```sh\nuvx --from some-pkg cmd\n```\n'), 'AV007');
+  assert.ok(!ids(scanOne('README.md', '```sh\nuvx some-pkg==1.2.3\n```\n')).includes('AV007'));
+  assert.ok(!ids(scanOne('README.md', '```sh\nnpx -y some-pkg@1.2.3\n```\n')).includes('AV007'));
 });
 
 test('AV008 flags large encoded blobs', () => {

@@ -53,7 +53,8 @@ export async function scanUrl(url) {
   const listed = await rpc({ jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} });
   if (listed.error) throw new Error(`tools/list failed: ${listed.error.message || 'unknown error'}`);
 
-  const tools = listed.result && Array.isArray(listed.result.tools) ? listed.result.tools : [];
+  const advertised = listed.result && Array.isArray(listed.result.tools) ? listed.result.tools : [];
+  const tools = advertised.filter((tool) => tool && typeof tool === 'object');
   const label = `mcp://${new URL(url).host}${new URL(url).pathname}`;
   const text = JSON.stringify(tools, null, 2);
 

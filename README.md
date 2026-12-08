@@ -22,7 +22,7 @@ HIGH AV003  server.js:9
   instruction-like phrase: "ignore previous instructions"
   fix: Treat tool descriptions and skills as untrusted input...
 
-15 findings (1 critical, 12 high, 1 medium, 1 low)
+18 findings (1 critical, 15 high, 1 medium, 1 low)
 ```
 
 Live demo: **https://m-2000-0.github.io/agentvet/** — the same scan, replayed in
@@ -145,7 +145,7 @@ The honest claim: it catches the obvious, high-leverage failure modes — free-f
 ## Development
 
 ```sh
-npm test          # 50 tests, zero dependencies
+npm test          # 53 tests, zero dependencies
 npm run demo      # scan the intentionally vulnerable example
 ```
 

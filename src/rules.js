@@ -127,6 +127,27 @@ function scanPattern(ctx, pattern, severityOverride, message) {
   return hits;
 }
 
+// Returns the object literal starting at `openIndex`, bounded by its matching
+// brace and aware of quoted strings, so constraints are read per-argument
+// instead of from a fixed window that leaks into sibling properties.
+function argumentBlock(text, openIndex) {
+  if (text[openIndex] !== '{') return text.slice(openIndex, openIndex + 500);
+  let depth = 0;
+  let quote = '';
+  for (let i = openIndex; i < text.length; i += 1) {
+    const ch = text[i];
+    if (quote) {
+      if (ch === '\\') i += 1;
+      else if (ch === quote) quote = '';
+      continue;
+    }
+    if (ch === '"' || ch === "'" || ch === '`') quote = ch;
+    else if (ch === '{') depth += 1;
+    else if (ch === '}' && --depth === 0) return text.slice(openIndex, i + 1);
+  }
+  return text.slice(openIndex, openIndex + 500);
+}
+
 function toolHits(ctx, fn) {
   const out = [];
   for (const tool of ctx.tools) {
@@ -182,9 +203,9 @@ export const RULES = [
         let match;
         while ((match = FREE_FORM_ARG.exec(schema)) !== null) {
           const arg = match[2];
-          const window = schema.slice(match.index, match.index + 500);
-          const constrained = /enum|pattern|const|format\s*:/.test(window);
-          const isString = /["']?type["']?\s*:\s*(\[\s*)?["']string/.test(window);
+          const block = argumentBlock(schema, match.index + match[0].length - 1);
+          const constrained = /enum|pattern|const|format\s*:/.test(block);
+          const isString = /["']?type["']?\s*:\s*(\[\s*)?["']string/.test(block);
           if (!isString || constrained) continue;
           hits.push({
             line: tool.line,
@@ -309,11 +330,12 @@ export const RULES = [
         hits.push(textHit(ctx, m.index, m[0], 'remote script piped into a shell'));
       }
 
-      const runner = /\b(npx|uvx)\s+(@?[A-Za-z0-9._/-]+)(?![\w@./-])/g;
+      const runner = /\b(npx|uvx)\s+(?:-[^\s]+\s+)*(@?[A-Za-z0-9._/-]+)(?![\w@./-])/g;
       while ((m = runner.exec(ctx.text)) !== null) {
         let token = m[2].replace(/[.,;:]+$/, '');
         if (token.startsWith('-')) continue;
-        const versioned = token.includes('@', 1) || token.includes('==');
+        const pinnedWithEquals = ctx.text.slice(runner.lastIndex).startsWith('==');
+        const versioned = token.includes('@', 1) || pinnedWithEquals;
         if (versioned) continue;
         const lineStart = ctx.text.lastIndexOf('\n', m.index) + 1;
         const lineEnd = ctx.text.indexOf('\n', m.index);
