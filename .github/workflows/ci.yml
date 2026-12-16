@@ -1,0 +1,36 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node: [20, 22, 24]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - run: npm test
+      - name: Self-scan (clean example must pass)
+        if: matrix.node == 24
+        run: node bin/agentvet.js scan examples/clean-server --fail-on high
+      - name: Self-scan (vulnerable example must fail)
+        if: matrix.node == 24
+        run: |
+          set +e
+          node bin/agentvet.js scan examples/vulnerable-server --fail-on critical
+          code=$?
+          set -e
+          test "$code" -eq 2
+      - name: Package dry run
+        if: matrix.node == 24
+        run: npm pack --dry-run
