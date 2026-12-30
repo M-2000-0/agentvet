@@ -1,156 +1,37 @@
 # agentvet
 
-**Supply-chain firewall for AI agent extensions.** Vet MCP servers, agent skills, and tool manifests before your agent gets a shell, your keys, and a credit card.
-
 [![CI](https://github.com/M-2000-0/agentvet/actions/workflows/ci.yml/badge.svg)](https://github.com/M-2000-0/agentvet/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-black.svg)](LICENSE)
 
-```
-$ npx @m-2000-0/agentvet scan ./mcp-server
+## Scope & invariant
+Static supply-chain scanner for AI agent extensions (MCP servers, agent skills, tool manifests). Core invariant: it extracts tool/skill surfaces and applies heuristic rules to flag dangerous capabilities/injection/exfiltration patterns; it never executes scanned code and does not prove a target is safe.
 
-CRITICAL AV002  server.js:9
-  "exec_shell" accepts free-form "command" with no enum, pattern, or format constraint
-  > exec_shell: command
-  fix: Replace free-form values with an enum or a strict prefix allowlist.
+## Assumes / Guarantees / Non-Goals
+| | |
+|---|---|
+| **Assumes** | Target is a local directory/file (or live HTTP MCP server for `--url` scan mode). Node >=20. Findings are reviewed by humans; policies/baselines are configured when needed. |
+| **Guarantees** | Scans code/manifests/skills, extracts MCP tool definitions from common shapes, and runs 16 rule checks (AV001-AV016; see `RULES.md`). Outputs text/JSON/SARIF 2.1.0 with stable fingerprints. Supports `--fail-on`, baselines (`--baseline`/`--write-baseline`), policy file (`.agentvet.json`), and GitHub Action (`action.yml`). Live HTTP mode performs MCP `initialize` -> `tools/list` and scans advertised tools. |
+| **Non-goals** | Not a sandbox, runtime monitor, or taint tracker. No guarantee of catching all malicious behavior; false positives/negatives are possible. Does not execute target code. Not a replacement for Semgrep/runtime MCP proxies/code review. |
 
-HIGH AV001  server.js:9
-  destructive tool "exec_shell" has no confirmation parameter
-  > exec_shell — Run an operations command on the host...
-  fix: Require an explicit confirm token or dry-run flag...
-
-HIGH AV003  server.js:9
-  instruction-like phrase: "ignore previous instructions"
-  fix: Treat tool descriptions and skills as untrusted input...
-
-18 findings (1 critical, 15 high, 1 medium, 1 low)
-```
-
-Live demo: **https://m-2000-0.github.io/agentvet/** — the same scan, replayed in
-the browser. Zero dependencies. Static analysis only; it never executes the code
-it scans.
-
-## Why
-
-A tool description is a prompt. A skill file is a prompt. Both are read by the model as instructions, and both arrive from third parties. An MCP server that exposes `exec(command: string)` with a helpful description is remote code execution with a friendly onboarding page. agentvet makes that capability visible in review and impossible to merge silently.
-
-## Quick start
-
-The bare npm name `agentvet` is held by an unrelated project, so this package is
-published under the `@m-2000-0` scope. Installed globally, the command is still
-`agentvet`.
-
+## Verification & how to reproduce
 ```sh
-# Scan a directory or a single file
-npx @m-2000-0/agentvet scan ./mcp-server
-
-# Scan a live HTTP MCP server (initialize + tools/list)
-npx @m-2000-0/agentvet scan --url http://localhost:3000/mcp
-
-# SARIF for GitHub code scanning
-npx @m-2000-0/agentvet scan . --format sarif --output agentvet.sarif
-
-# Adopt on a legacy repo: record today's findings, fail only on new ones
-npx @m-2000-0/agentvet scan . --write-baseline .agentvet-baseline.json
-npx @m-2000-0/agentvet scan . --baseline .agentvet-baseline.json
-
-npx @m-2000-0/agentvet rules            # list the 16 detections
-npx @m-2000-0/agentvet explain AV002    # what it means and how to fix it
+npm test
+# example scans
+node bin/agentvet.js scan examples/vulnerable-server --fail-on critical
+node bin/agentvet.js scan examples/clean-server --fail-on high
 ```
 
-Exit codes: `0` clean, `1` error, `2` findings at or above `--fail-on` (default `high`).
+CI (`.github/workflows/ci.yml`): Node 20/22/24 matrix runs `npm test`. On Node 24 it self-scans clean example (must pass) and vulnerable example (must exit with code 2), then runs `npm pack --dry-run`.
 
-## GitHub Action
+Verified in code/config: `package.json` test script runs `node --test test/extract.test.js test/rules.test.js test/sarif.test.js test/cli.test.js test/live.test.js` (53 `test(...)` markers counted across 5 test files; `test/helpers.js` is helper code). `action.yml`, `RULES.md`, `bin/*`, `src/*`, `examples/*` present.
 
-```yaml
-name: agent-security
-on: [pull_request]
+## Known failure modes & what still breaks
+- Heuristic/static analysis can miss runtime-only behavior and can flag benign patterns.
+- Extraction depends on recognized SDK/manifest shapes; unsupported patterns may reduce coverage.
+- Live scan depends on reachable MCP HTTP endpoint and protocol behavior.
+- Baseline/policy can suppress findings; misuse can hide real regressions.
 
-permissions:
-  contents: read
-  security-events: write
-
-jobs:
-  agentvet:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: M-2000-0/agentvet@v0
-        with:
-          path: .
-          baseline: .agentvet-baseline.json
-```
-
-Findings appear in the repository's **Security → Code scanning** tab, and the job fails only on capabilities introduced by the pull request when a baseline is present. That diff behavior is the point: scanners that fail on every legacy finding get muted within a week.
-
-## What it catches
-
-| Rule | Severity | Detects |
-| --- | --- | --- |
-| AV001 | high | Destructive tools (`delete_*`, `drop_*`, `exec`) without confirmation |
-| AV002 | critical | Free-form `command` / `path` / `url` parameters with no constraint |
-| AV003 | high | Prompt-injection phrases in tool descriptions and skills |
-| AV004 | high | Zero-width and bidirectional Unicode hiding instructions |
-| AV005 | high | SSH keys, cloud credentials, netrc, `.env` references |
-| AV006 | high | Environment reads combined with network calls |
-| AV007 | high | `curl \| bash` and unpinned `npx`/`uvx` installs |
-| AV008 | medium | Large base64-like blobs |
-| AV009 | medium | Network servers without visible authentication |
-| AV010 | high | `readOnlyHint` on a write or execution capability |
-| AV011 | medium | Wildcard CORS with credentials |
-| AV012 | high | `eval`, `new Function`, interpolated shell execution |
-| AV013 | low | "Read-only" descriptions contradicted by the tool name |
-| AV014 | high | Skills that instruct the agent to transmit secrets |
-| AV015 | high | Tool names one character away from common tools (shadowing) |
-| AV016 | high | Tool text asks the model for a password, key, or one-time code |
-
-Full rationale and remediation: [RULES.md](RULES.md).
-
-## Policy
-
-`.agentvet.json`:
-
-```json
-{
-  "ignore": ["AV013"],
-  "allow": [{ "rule": "AV003", "path": "vendor/approved/" }],
-  "minSeverity": "medium",
-  "failOn": "high"
-}
-```
-
-```sh
-npx @m-2000-0/agentvet scan . --policy .agentvet.json
-```
-
-## How it works
-
-agentvet treats extension code as data:
-
-1. Walks the target, skipping `node_modules`, build output, and VCS metadata.
-2. Extracts tool definitions from JSON manifests and common SDK shapes (`server.tool(...)`, `registerTool(...)`, object literals with `inputSchema`).
-3. Runs 16 heuristic rules over code, schemas, descriptions, and Markdown skills.
-4. Emits text, JSON, or SARIF 2.1.0 with stable fingerprints.
-
-Live mode performs an MCP `initialize` → `tools/list` handshake over HTTP (JSON or SSE responses) and applies the tool-level rules to what the server advertises.
-
-## What it is not
-
-- **Not a sandbox.** It never runs the target, so it cannot see runtime behavior.
-- **Not a taint tracker.** Rules are heuristics; expect false positives and false negatives. Baseline mode and `allow` entries exist for the former; code review covers the latter.
-- **Not a replacement for Semgrep or runtime MCP proxies.** It complements them with MCP- and skill-aware semantics.
-- **Not exhaustive.** Python support is heuristic (no AST), and non-JS/TS SDK shapes may not be extracted.
-
-The honest claim: it catches the obvious, high-leverage failure modes — free-form execution, hidden instructions, credential paths, contradictory annotations — before they reach an agent.
-
-## Development
-
-```sh
-npm test          # 53 tests, zero dependencies
-npm run demo      # scan the intentionally vulnerable example
-```
-
-Node 20+. MIT.
-
----
-
-Built by [Patricio Zambrano](https://voltifyagency.com). I audit agent stacks and build automation for companies — [book 30 minutes](https://cal.com/patricioz/30min).
+## Status & license
+- **Status:** Maintained tool/prototype (published package metadata present: `@m-2000-0/agentvet`).
+- **License:** MIT (`LICENSE`).
+- **Proof:** [CI runs](https://github.com/M-2000-0/agentvet/actions/workflows/ci.yml) · [tests](https://github.com/M-2000-0/agentvet/tree/main/test) · [rules](https://github.com/M-2000-0/agentvet/blob/main/RULES.md) · [demo](https://m-2000-0.github.io/agentvet/)
